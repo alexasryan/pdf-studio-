@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="polish.css">
 <link rel="stylesheet" href="lite.css?v=weak-pc-20261124">
 <link rel="stylesheet" href="workspace.css?v=20261127">
+<link rel="stylesheet" href="tool-layout.css?v=20261209">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -59,8 +60,8 @@
 </aside>
 <div class="workspace-main" id="workspace-main">
 <div class="document-tabs" role="tablist" aria-label="Режим просмотра">
-<button id="document-tab" aria-controls="document-content" role="tab" class="secondary" type="button">Документ</button>
-<button id="pages-tab" aria-controls="document-content" role="tab" class="secondary" type="button">Все страницы</button>
+<button id="document-tab" aria-controls="document-content" role="tab" class="secondary" type="button">Крупный просмотр</button>
+<button id="pages-tab" aria-controls="document-content" role="tab" class="secondary" type="button">Миниатюры</button>
 <span id="active-document" class="active-document"></span>
 </div>
 <div class="document-surface" id="document-content" role="tabpanel" aria-labelledby="document-tab"><div id="workspace-loading" class="workspace-loading" hidden><span class="loading-ring" aria-hidden="true"></span><strong>Открываем документ</strong><span>Подготавливаем страницы для работы</span></div><div id="workspace-empty" class="workspace-empty"><span data-icon="file-up"></span><h3>Добавьте документ</h3><p>Нажмите «Добавить файлы» или перетащите документ в область загрузки.</p><button type="button" class="secondary" id="workspace-add">Добавить файлы</button></div><div id="page-manager" hidden></div><div id="stage" hidden></div></div>
@@ -71,7 +72,7 @@
 </div></dialog>
 <input id="quick-input" type="file" accept=".pdf,image/jpeg,image/png,image/webp,.docx,.txt,.csv,.md,.html,.htm" multiple hidden>
 <script src="vendor/pdf-lib.min.js"></script>
-<script type="module" src="app.js?v=workspace-20261127"></script>
+<script type="module" src="app.js?v=thumbnail-20261209"></script>
 <script defer src="motion.js?v=weak-pc-20261124"></script>
 </body>
 </html>

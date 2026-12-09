@@ -20,11 +20,12 @@ const toolMap=new Map(tools.map(tool=>[tool[0],tool]));
 let filter=-1, id, files=[], viewer, prepared, generation=0, busy=false, preparing=false, download;
 const fields=new Map();
 initPerformanceControl();
-let activeFile=null, pageManager=null, sourcePreview=null, workspaceMode='document';
+let activeFile=null, pageManager=null, sourcePreview=null, workspaceMode='pages';
 const pageStates=new Map(), visualCache=new Map();
 let adjustmentTimer;
 function refreshAdjustments(){clearTimeout(adjustmentTimer);adjustmentTimer=setTimeout(()=>pageManager?.refreshPreview?.(),getProfile().previewDebounce);}
 function workspaceView(mode=workspaceMode) {
+  if(mode==='pages'&&!pageManager&&sourcePreview)mode='document';
   workspaceMode=mode;
   const hasDocument=Boolean(activeFile&&(sourceKind(activeFile)||/\.pdf$/i.test(activeFile.name)));
   $('workspace-empty').hidden=Boolean(files.length);
@@ -33,12 +34,12 @@ function workspaceView(mode=workspaceMode) {
   $('pages-tab').disabled=!pageManager||preparing;
   $('document-tab').setAttribute('aria-selected',String(mode==='document'));
   $('pages-tab').setAttribute('aria-selected',String(mode==='pages'));
-  if(mode==='pages') {
+  if(mode==='pages'&&pageManager) {
     stage.hidden=true;$('page-manager').hidden=!pageManager;pageManager?.showGrid();
   } else if(sourcePreview) {
     stage.hidden=false;$('page-manager').hidden=true;
   } else if(visual.has(id)&&viewer) {
-    stage.hidden=false;$('page-manager').hidden=true;
+    stage.hidden=false;$('page-manager').hidden=true;void viewer.resume();
   } else {
     stage.hidden=id!=='form'||!prepared;
     $('page-manager').hidden=!pageManager;
@@ -87,13 +88,20 @@ function toolNavigation() {
       groups.get(category).append(new Option(title,key,false,key===id));
     }
   }
+  let rail=$('tool-rail');
+  if(!rail){rail=document.createElement('nav');rail.id='tool-rail';rail.setAttribute('aria-label','Разделы работы с PDF');document.querySelector('.workspace-layout').prepend(rail);}
+  rail.replaceChildren();
+  for(const [key,label] of [['edit','Редактор'],['organize','Страницы'],['merge','Объединить'],['compress','Сжать'],['jpg','Конвертация'],['sign','Подпись']]) {
+    if(![...select.options].some(option=>option.value===key))continue;
+    const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.setAttribute('aria-pressed',String(key===id));button.onclick=()=>void switchTool(key);rail.append(button);
+  }
   const actions=$('edit-actions');actions.replaceChildren();actions.hidden=id!=='edit';
   if(id==='edit') {
     const mode=fields.get('mode');mode.parentElement.hidden=true;
     const refresh=()=>{for(const b of actions.children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode.value));};
     for(const [value,label] of [['text','Текст'],['ink','Карандаш'],['highlight','Выделить'],['image','Изображение']]) {
       const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.dataset.mode=value;
-      button.onclick=()=>{mode.value=value;mode.onchange();refresh();panel(['text','image'].includes(value)?'settings':null);if(['text','image'].includes(value))fields.get(value==='text'?'text':'image').focus();};actions.append(button);
+      button.onclick=()=>{mode.value=value;mode.onchange();refresh();if(viewer)workspaceView('document');panel(['text','image'].includes(value)?'settings':null);if(['text','image'].includes(value))fields.get(value==='text'?'text':'image').focus();};actions.append(button);
     }
     refresh();
   }
@@ -264,7 +272,7 @@ function renderOptions() {
 function sync() {
   const locked=busy;
   input.disabled=locked;
-  $('workspace-tool').disabled=locked||preparing;
+  $('workspace-tool').disabled=locked||preparing;for(const button of $('tool-rail')?.querySelectorAll('button')||[])button.disabled=locked||preparing;
   $('edit-actions').inert=locked;
   $('document-tab').disabled=locked||preparing||!activeFile||!(sourceKind(activeFile)||/\.pdf$/i.test(activeFile.name));
   $('pages-tab').disabled=locked||preparing||!pageManager;
@@ -352,8 +360,8 @@ function renderForm(fields) {
     label.append(input);
     panel.append(label);
   }
-  stage.replaceChildren(panel);
-  stage.hidden=false;
+  controls.append(panel);
+  stage.hidden=true;
 }
 async function changed() {
   resetStage();
@@ -362,7 +370,7 @@ async function changed() {
   fileList();
   const current=generation;
   const file=files.includes(activeFile)?activeFile:files[0];
-  activeFile=file;fileList();
+  activeFile=file;workspaceMode='pages';fileList();
   toolNavigation();
   if(!file) {workspaceView();sync();return;}
   preparing=true;
@@ -372,7 +380,7 @@ async function changed() {
     const isPdf=/\.pdf$/i.test(file.name);
     if(isPdf&&id!=='unlock') {
       const host=document.createElement('div');
-      const manager=await createPages(file,id,host,pageStates.get(file),state=>pageStates.set(file,state),(message,error)=>{if(generation===current)report(message,error);},()=>['color','jpg','png','resize'].includes(id)?settings():null);
+      const manager=await createPages(file,id,host,pageStates.get(file),state=>pageStates.set(file,state),(message,error)=>{if(generation===current)report(message,error);},()=>['color','jpg','png','resize'].includes(id)?settings():null,async(index,position)=>{workspaceView('document');if(viewer)await viewer.goTo(index);else await pageManager.showDocument(position);});
       if(generation!==current){await manager.dispose();return;}
       pageManager=manager;
       $('page-manager').replaceChildren(host);$('page-manager').hidden=false;
@@ -384,9 +392,9 @@ async function changed() {
     } else if(visual.has(id)) {
       const cached=visualCache.get(file);
       const host=cached?.host||document.createElement('div');
-      const ready=cached?.viewer||await createViewer(file,id,host,settings,(message,error)=>{if(file===activeFile) report(message,error);});
+      const ready=cached?.viewer||await createViewer(file,id,host,settings,(message,error)=>{if(file===activeFile) report(message,error);},true);
       if(generation!==current) {if(!cached)await ready.dispose();return;}
-      if(cached)await ready.resume?.();
+      if(cached&&workspaceMode==='document')await ready.resume?.();
       if(generation!==current)return;
       visualCache.set(file,{host,viewer:ready});
       stage.replaceChildren(host);
@@ -444,7 +452,7 @@ function show(key,initial=[],preferred=0) {
   input.multiple=true;
   run.textContent=id==='merge'?'Объединить и скачать':visual.has(id)?'Сохранить PDF':'Применить и скачать';
   renderOptions();
-  workspaceMode=pageTools.has(id)||id==='merge'?'pages':'document';
+  workspaceMode='pages';
   toolNavigation();
   panel();
   document.querySelector('.tool-menu').open=false;

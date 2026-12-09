@@ -28,7 +28,7 @@ function paint(canvas,marks) {
     ctx.restore();
   }
 }
-export async function createViewer(file,kind,stage,settings,report) {
+export async function createViewer(file,kind,stage,settings,report,lazy=false) {
   let lease=await acquire(file),source=lease.doc,resourcePromise=null,suspended=false;
   const total=source.numPages;
   let index=0, snapshot, current, draft, disposed=false, generation=0;
@@ -166,8 +166,9 @@ export async function createViewer(file,kind,stage,settings,report) {
   overlay.addEventListener('pointercancel',()=>{draft=null;redraw();});
   stage.replaceChildren(controls,pageWrap);
   stage.hidden=false;
-  await turn(0);
+  if(!lazy)await turn(0);
   return {
+    goTo:async page=>{suspended=false;await turn(page-index);},
     suspend:()=>{suspended=true;generation++;cancelAnimationFrame(paintFrame);paintFrame=0;if(snapshot)snapshot.canvas.width=0;snapshot=null;overlay.width=0;pageWrap.replaceChildren();if(source)void source.cleanup().catch(()=>{});releaseSource();},
     resume:async()=>{suspended=false;if(!snapshot&&!disposed)await turn(0);},
     dispose:async()=>{
