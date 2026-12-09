@@ -95,6 +95,7 @@ function toolNavigation() {
     if(![...select.options].some(option=>option.value===key))continue;
     const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.setAttribute('aria-pressed',String(key===id));button.onclick=()=>void switchTool(key);rail.append(button);
   }
+  rail.hidden=!rail.children.length;
   const actions=$('edit-actions');actions.replaceChildren();actions.hidden=id!=='edit';
   if(id==='edit') {
     const mode=fields.get('mode');mode.parentElement.hidden=true;
