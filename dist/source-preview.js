@@ -140,11 +140,13 @@ async function renderText(file,doc,root) {
 }
 export async function createSourcePreview(file,host,report=()=>{},isCurrent=()=>true) {
   const kind=sourceKind(file);if(!kind)throw Error('Для этого формата нет предпросмотра.');
-  let disposed=false,frame=null,url=null,doc=null,pages=[],index=0,zoom=1;
+  let disposed=false,frame=null,url=null,doc=null,pages=[],index=0,zoom=.3;
   const controls=document.createElement('div');controls.className='viewer-controls';
   const caption=document.createElement('span');
   const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.onclick=fn;controls.append(b);return b;};
   const previous=button('←',()=>show(index-1));controls.append(caption);const next=button('→',()=>show(index+1));
+  button('Открыть крупно',()=>{zoom=1;fit();});
+  button('Миниатюра',()=>{zoom=.3;fit();});
   button('−',()=>{zoom=Math.max(.25,zoom-.25);fit();});button('+',()=>{zoom=Math.min(2,zoom+.25);fit();});
   const viewport=document.createElement('div');viewport.className='source-preview-viewport';
   const note=document.createElement('p');note.className='hint';
@@ -175,7 +177,7 @@ export async function createSourcePreview(file,host,report=()=>{},isCurrent=()=>
         const canvas=document.createElement('canvas'),ratio=1280/Math.max(originalWidth,originalHeight);canvas.width=Math.round(originalWidth*ratio);canvas.height=Math.round(originalHeight*ratio);canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
         try{const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(blob&&isCurrent()){const old=url;url=URL.createObjectURL(blob);image.src=url;URL.revokeObjectURL(old);await image.decode();}}finally{canvas.width=0;}
       }
-      caption.textContent='Изображение';previous.disabled=next.disabled=true;note.textContent=originalWidth+' × '+originalHeight+' пикселей · '+file.name;
+      fit();caption.textContent='Изображение';previous.disabled=next.disabled=true;note.textContent=originalWidth+' × '+originalHeight+' пикселей · '+file.name;
     } else {
       frame=newFrame();viewport.append(frame);doc=setupFrame(frame);const root=doc.createElement('main');doc.body.append(root);
       if(kind==='docx') {

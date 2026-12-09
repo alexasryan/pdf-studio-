@@ -41,7 +41,7 @@ export async function pageResult(file,state,kind) {
   const result=await transformPages(file,state,kind==='extract');
   return {name:base(file)+'-'+kind+'.pdf',blob:result};
 }
-export async function createPages(file,kind,host,previous,onchange,onerror,getAdjustments=()=>null) {
+export async function createPages(file,kind,host,previous,onchange,onerror,getAdjustments=()=>null,onOpen=null) {
   host.dataset.tool=kind;
   const lease=await acquire(file);
   const source=lease.doc;
@@ -51,7 +51,7 @@ export async function createPages(file,kind,host,previous,onchange,onerror,getAd
   const cache=new Map(), history=[], rawPreviews=new Map();
   const profile=getProfile();
   const thumbnailQueue=renderQueue(profile.thumbnailConcurrency);
-  let gridPage=0,pendingPreview=null,previewRunning=false;
+  let gridPage=0,pendingPreview=null,previewRunning=false,dragPosition=null;
   const pageSize=profile.pageSize;
   const toolbar=document.createElement('div'); toolbar.className='page-toolbar';
   const bulk=document.createElement('details');bulk.className='page-bulk';const summary=document.createElement('summary');summary.textContent='Выбрать страницы';const bulkActions=document.createElement('div');bulkActions.className='bulk-actions';bulk.append(summary,bulkActions);toolbar.append(bulk);
@@ -133,6 +133,7 @@ export async function createPages(file,kind,host,previous,onchange,onerror,getAd
   const pageCounter=document.createElement('span');pagination.append(pageCounter);
   const after=makeButton('Следующие →',()=>{gridPage++;render();},pagination);
   host.append(pagination);
+  const add=document.createElement('button');add.type='button';add.className='secondary add-pages';add.textContent='+ Добавить PDF';add.onclick=()=>document.getElementById('file-input').click();host.append(add);
   function render() {
     const current=++version;observer?.disconnect();grid.replaceChildren();
     undo.disabled=!history.length;
@@ -147,10 +148,13 @@ export async function createPages(file,kind,host,previous,onchange,onerror,getAd
     state.items.slice(first,first+pageSize).forEach((item,localPosition)=>{
       const position=first+localPosition;
       const card=document.createElement('article');card.className='page-card';card.dataset.index=item.index;card.dataset.position=position;
+      card.draggable=true;card.ondragstart=event=>{dragPosition=position;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',String(position));};
+      card.ondragover=event=>{if(dragPosition!==null){event.preventDefault();event.dataTransfer.dropEffect='move';}};
+      card.ondrop=event=>{if(dragPosition===null)return;event.preventDefault();event.stopPropagation();const from=dragPosition;dragPosition=null;if(from!==position)mutate(()=>{const [page]=state.items.splice(from,1);state.items.splice(position,0,page);});};card.ondragend=()=>{dragPosition=null;};
       const label=document.createElement('label');label.className='page-select';
       const check=document.createElement('input');check.type='checkbox';check.checked=item.selected;check.onchange=()=>{item.selected=check.checked;selectionChanged();};
       label.append(check,document.createTextNode('Стр. '+(item.index+1)+(item.angle?' · '+item.angle+'°':'')));
-      const pic=makeButton('',()=>void showPage(item),card,'Открыть страницу '+(item.index+1));pic.className='page-thumb';const img=document.createElement('img');img.alt='Предпросмотр страницы '+(item.index+1);img.style.transform='rotate('+item.angle+'deg)';pic.append(img);
+      const pic=makeButton('',()=>onOpen?void onOpen(item.index,position):void showPage(item),card,'Открыть страницу '+(item.index+1));pic.className='page-thumb';const img=document.createElement('img');img.alt='Предпросмотр страницы '+(item.index+1);img.style.transform='rotate('+item.angle+'deg)';pic.append(img);
       card.prepend(label);
       const actions=document.createElement('div');actions.className='page-actions';
       const more=document.createElement('details');more.className='page-more';const labelMore=document.createElement('summary');labelMore.textContent='Ещё';const extra=document.createElement('div');extra.className='page-extra';more.append(labelMore,extra);
@@ -165,5 +169,5 @@ export async function createPages(file,kind,host,previous,onchange,onerror,getAd
     onchange(state);
   }
   render();
-  return {state,refreshPreview:()=>{if(!preview.hidden)void showPage(state.items[previewPosition]);},showDocument:()=>showPage(state.items[Math.min(previewPosition,state.items.length-1)]),showGrid:()=>{preview.hidden=true;grid.hidden=false;previewVersion++;pendingPreview=null;pagination.hidden=state.items.length<=pageSize;},dispose:async()=>{disposed=true;version++;previewVersion++;observer.disconnect();pendingPreview=null;lease.release();for(const promise of cache.values())promise.then(url=>{if(url)URL.revokeObjectURL(url);}).catch(()=>{});cache.clear();for(const canvas of rawPreviews.values())canvas.width=0;rawPreviews.clear();for(const canvas of previewBody.querySelectorAll('canvas'))canvas.width=0;}};
+  return {state,refreshPreview:()=>{if(!preview.hidden)void showPage(state.items[previewPosition]);},showDocument:(position=previewPosition)=>showPage(state.items[Math.max(0,Math.min(position,state.items.length-1))]),showGrid:()=>{preview.hidden=true;grid.hidden=false;previewVersion++;pendingPreview=null;pagination.hidden=state.items.length<=pageSize;},dispose:async()=>{disposed=true;version++;previewVersion++;observer.disconnect();pendingPreview=null;lease.release();for(const promise of cache.values())promise.then(url=>{if(url)URL.revokeObjectURL(url);}).catch(()=>{});cache.clear();for(const canvas of rawPreviews.values())canvas.width=0;rawPreviews.clear();for(const canvas of previewBody.querySelectorAll('canvas'))canvas.width=0;}};
 }
