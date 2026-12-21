@@ -1,5 +1,6 @@
+import {createBuilder} from './builder.js';
 import {getProfile} from './device-profile.js';
-import {acquire,asBlob,base,canvasOf,imageBitmap,load,open,output,rasterPdf,renderPreviewPage as renderPage,stamp} from './pdf.js';
+import {acquire,asBlob,base,canvasOf,imageBitmap,load,open,output,rasterPdf,renderPreviewPage as renderPage,stamp} from './pdf.js?v=forms-1';
 const {degrees}=window.PDFLib;
 function paint(canvas,marks) {
   const ctx=canvas.getContext('2d');
@@ -28,7 +29,7 @@ function paint(canvas,marks) {
     ctx.restore();
   }
 }
-export async function createViewer(file,kind,stage,settings,report,lazy=false) {
+export async function createViewer(file,kind,stage,settings,report,lazy=false,openSettings) {
   let lease=await acquire(file),source=lease.doc,resourcePromise=null,suspended=false;
   const total=source.numPages;
   let index=0, snapshot, current, draft, disposed=false, generation=0;
@@ -56,7 +57,7 @@ export async function createViewer(file,kind,stage,settings,report,lazy=false) {
   controls.append(counter);
   const next=button('→',()=>turn(1));
   next.setAttribute('aria-label','Следующая страница');
-  const undo=kind==='view'?null:button('Отменить правку',()=>{
+  const undo=kind==='view'||kind==='builder'?null:button('Отменить правку',()=>{
     const mark=marks.get(index)?.pop();
     mark?.bitmap?.close?.();
     redraw();
@@ -66,6 +67,7 @@ export async function createViewer(file,kind,stage,settings,report,lazy=false) {
   button('+',()=>{zoom=Math.min(2,zoom+.25);pageWrap.style.width=(zoom*100)+'%';});
   const pageWrap=document.createElement('div');
   pageWrap.className='page-view';
+  const builder=kind==='builder'?createBuilder(file,controls,pageWrap,openSettings):null;
   const overlay=canvasOf(1,1);
   const pageMarks=()=>marks.get(index)||[];
   let paintFrame=0;
@@ -96,7 +98,8 @@ export async function createViewer(file,kind,stage,settings,report,lazy=false) {
       overlay.width=snapshot.canvas.width;
       overlay.height=snapshot.canvas.height;
       pageWrap.replaceChildren(snapshot.canvas);
-      if(kind!=='view') pageWrap.append(overlay);
+      if(builder)builder.mount(index,snapshot.unit);
+      else if(kind!=='view') pageWrap.append(overlay);
       counter.textContent=(index+1)+' / '+total;
       redraw();
     } catch(error) {
@@ -168,6 +171,7 @@ export async function createViewer(file,kind,stage,settings,report,lazy=false) {
   stage.hidden=false;
   if(!lazy)await turn(0);
   return {
+    properties:builder?.properties,
     goTo:async page=>{suspended=false;await turn(page-index);},
     suspend:()=>{suspended=true;generation++;cancelAnimationFrame(paintFrame);paintFrame=0;if(snapshot)snapshot.canvas.width=0;snapshot=null;overlay.width=0;pageWrap.replaceChildren();if(source)void source.cleanup().catch(()=>{});releaseSource();},
     resume:async()=>{suspended=false;if(!snapshot&&!disposed)await turn(0);},
@@ -179,6 +183,7 @@ export async function createViewer(file,kind,stage,settings,report,lazy=false) {
       if(snapshot)snapshot.canvas.width=0;overlay.width=0;
     },
     export:async(id,progress)=>{
+      if(builder)return builder.save();
       if(![...marks.values()].some(entries=>entries.length)) return {name:base(file)+'-edited.pdf',blob:file};
       const sourceDoc=await documentForUse();
       if(id==='redact') {

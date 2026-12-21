@@ -1,10 +1,10 @@
 import {getProfile,initPerformanceControl} from './device-profile.js';
 import {initExperience,matchesTool} from './experience.js';
 import {createSourcePreview,sourceKind} from './source-preview.js';
-import {createPages,transformPages,pageResult,pageTools} from './pages.js';
-import {categories,tools,formats,many,visual,schemas,hints,pdfOnly} from './tools.js';
-import {formData,load,operate} from './pdf.js';
-import {createViewer} from './viewer.js';
+import {createPages,transformPages,pageResult,pageTools} from './pages.js?v=forms-1';
+import {categories,tools,formats,many,visual,schemas,hints,pdfOnly} from './tools.js?v=forms-1';
+import {formData,load,operate} from './pdf.js?v=forms-1';
+import {createViewer} from './viewer.js?v=forms-1';
 
 const $=id=>document.getElementById(id);
 const dialog=$('workspace');
@@ -91,7 +91,7 @@ function toolNavigation() {
   let rail=$('tool-rail');
   if(!rail){rail=document.createElement('nav');rail.id='tool-rail';rail.setAttribute('aria-label','Разделы работы с PDF');document.querySelector('.workspace-layout').prepend(rail);}
   rail.replaceChildren();
-  for(const [key,label] of [['edit','Редактор'],['organize','Страницы'],['merge','Объединить'],['compress','Сжать'],['jpg','Конвертация'],['sign','Подпись']]) {
+  for(const [key,label] of [['edit','Редактор'],['builder','Создать форму'],['organize','Страницы'],['merge','Объединить'],['compress','Сжать'],['jpg','Конвертация'],['sign','Подпись']]) {
     if(![...select.options].some(option=>option.value===key))continue;
     const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.setAttribute('aria-pressed',String(key===id));button.onclick=()=>void switchTool(key);rail.append(button);
   }
@@ -185,6 +185,11 @@ function clearDownload() {
   URL.revokeObjectURL(download);
   download=null;
 }
+function invalidateFormDownload() {
+  if(id==='builder'&&download){clearDownload();report('');}
+}
+stage.addEventListener('formchange',invalidateFormDownload);
+controls.addEventListener('input',invalidateFormDownload);
 function settings() {
   return Object.fromEntries([...fields].map(([key,field])=>[key,field.type==='file'?field.files[0]:field.value]));
 }
@@ -325,6 +330,7 @@ function fileList() {
 function resetStage() {
   generation++;
   sourcePreview?.dispose();sourcePreview=null;
+  if(viewer?.properties) viewer.properties.remove();
   viewer?.suspend?.();
   if(pageManager) void pageManager.dispose().catch(()=>{});
   pageManager=null;
@@ -393,7 +399,7 @@ async function changed() {
     } else if(visual.has(id)) {
       const cached=visualCache.get(file);
       const host=cached?.host||document.createElement('div');
-      const ready=cached?.viewer||await createViewer(file,id,host,settings,(message,error)=>{if(file===activeFile) report(message,error);},true);
+      const ready=cached?.viewer||await createViewer(file,id,host,settings,(message,error)=>{if(file===activeFile) report(message,error);},true,()=>panel('settings'));
       if(generation!==current) {if(!cached)await ready.dispose();return;}
       if(cached&&workspaceMode==='document')await ready.resume?.();
       if(generation!==current)return;
@@ -401,6 +407,7 @@ async function changed() {
       stage.replaceChildren(host);
       stage.hidden=false;
       viewer=ready;
+      if(ready.properties)controls.replaceChildren(ready.properties);
       if(!status.classList.contains('error')) report('');
     } else if(['form','metadata'].includes(id)) {
       const doc=await load(file);

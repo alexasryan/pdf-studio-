@@ -260,12 +260,12 @@ async function applyForm(doc,fields) {
   if(changed) form.updateFieldAppearances(await embedTextFont(doc));
   return doc.save({updateFieldAppearances:false});
 }
-async function embedTextFont(doc) {
+export async function embedTextFont(doc,subset=true) {
   await ensureScript('fontkit.min.js','fontkit');
   doc.registerFontkit(window.fontkit);
   const response=await fetch(vendor+'dejavu-sans.ttf');
   if(!response.ok) throw Error('Не удалось загрузить шрифт.');
-  return doc.embedFont(await response.arrayBuffer(),{subset:true});
+  return doc.embedFont(await response.arrayBuffer(),{subset});
 }
 async function protect(file,password,mode) {
   if(mode==='protect'&&!password) throw Error('Введите пароль для открытия PDF.');
@@ -317,7 +317,7 @@ async function operate(id,files,s,report,visualData,prepared,sourcePreview=null)
     }
     return output(name+'-merged.pdf',await result.save());
   }
-  if(id==='redact'||id==='edit'||id==='sign') return visualData.export(id,report);
+  if(id==='builder'||id==='redact'||id==='edit'||id==='sign') return visualData.export(id,report);
   if(['jpg','png','text','word','ocr','compress'].includes(id)&&!(id==='compress'&&s.quality==='lossless')) {
     const source=id==='ocr'&&!/\.pdf$/i.test(file.name)?null:await open(file);
     try {

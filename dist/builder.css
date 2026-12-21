@@ -1,0 +1,16 @@
+.workspace-main .form-page {touch-action:auto}
+.form-layer {position:absolute;inset:0;cursor:crosshair;user-select:none;-webkit-user-select:none;touch-action:pan-x pan-y pinch-zoom}
+.form-layer .form-box {
+  position:absolute;padding:0;min-height:0;min-width:0;display:block;
+  border:1px solid var(--blue);border-radius:3px;background:#4885fa26;
+  color:#123f91;cursor:move;touch-action:none;overflow:visible;text-align:left;
+  font:500 13px/1.25 system-ui;box-shadow:none;transform:none!important;
+}
+.form-box span {display:block;max-height:100%;overflow:hidden;padding:0 3px;white-space:pre-wrap;overflow-wrap:anywhere}
+.form-layer .form-box[aria-pressed=true] {outline:2px solid var(--blue);z-index:1;background:#bdd9ffcc}
+.form-box[aria-pressed=true] i {position:absolute;right:-14px;bottom:-14px;width:28px;height:28px;cursor:nwse-resize;touch-action:none;display:grid;place-items:center}
+.form-box i:after {content:'';width:13px;height:13px;background:var(--blue);border:2px solid white;border-radius:50%}
+.form-bar {min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;text-align:center}
+.form-bar button:last-child {color:#b42332}
+.form-properties :is(input,select,textarea) {font-size:16px;width:100%}
+@media(max-width:760px){.form-bar{width:100%}.workspace-main .viewer-controls:has(.form-bar){padding:4px 0;margin-bottom:6px}}
