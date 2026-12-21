@@ -2,7 +2,7 @@ import {getProfile} from './device-profile.js';
 import {resizePreview} from './resize.js';
 import {workerTask,renderQueue} from './performance.js';
 import {adjustCanvas} from './image-adjustments.js';
-import {ensureScript,acquire,open,renderPreviewPage as renderPage,load,base,asBlob,canvasOf} from './pdf.js';
+import {ensureScript,acquire,open,renderPreviewPage as renderPage,load,base,asBlob,canvasOf} from './pdf.js?v=forms-1';
 const {PDFDocument,degrees}=window.PDFLib;
 export const pageTools=new Set(['remove','extract','organize','rotate','split']);
 export async function transformPages(file,state,selectedOnly=false,existingSource=null) {
@@ -54,6 +54,8 @@ export async function createPages(file,kind,host,previous,onchange,onerror,getAd
   let gridPage=0,pendingPreview=null,previewRunning=false,dragPosition=null;
   const pageSize=profile.pageSize;
   const toolbar=document.createElement('div'); toolbar.className='page-toolbar';
+  const building=kind==='builder';
+  toolbar.hidden=building;
   const bulk=document.createElement('details');bulk.className='page-bulk';const summary=document.createElement('summary');summary.textContent='Выбрать страницы';const bulkActions=document.createElement('div');bulkActions.className='bulk-actions';bulk.append(summary,bulkActions);toolbar.append(bulk);
   const heading=document.createElement('h3');heading.textContent='Страницы · '+file.name;
   const info=document.createElement('p');info.className='hint';
@@ -140,6 +142,7 @@ export async function createPages(file,kind,host,previous,onchange,onerror,getAd
     if(!preview.hidden)void showPage(state.items[Math.min(previewPosition,state.items.length-1)]);
     const selected=state.items.filter(p=>p.selected).length;
     info.textContent=state.items.length+' стр. · Выбрано: '+selected+'. Нажмите на миниатюру для просмотра. Нажмите «Удалить», чтобы убрать страницу. Порядок и копирование — в меню «Ещё».'+(kind==='split'?' Кнопка «Разрез после» задаёт границы частей.':kind==='extract'?' В результат попадут только выбранные страницы.':['crop','watermark','jpg','png','ocr','color','resize'].includes(kind)?' Инструмент применяется к выбранным страницам.':' Выбор используется для группового поворота и удаления.');
+    if(building) info.textContent='Откройте страницу. Обведите область мышью или нажмите, чтобы добавить текстовое поле.';
     observer=new IntersectionObserver(entries=>{if(disposed||current!==version)return;for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);const img=entry.target.querySelector('img');thumb(Number(entry.target.dataset.index),current).then(url=>{if(url&&!disposed&&current===version)img.src=url;}).catch(e=>{if(!disposed&&current===version)onerror(e.message,true);});}},{root:null,rootMargin:'250px'});
     gridPage=Math.max(0,Math.min(gridPage,Math.ceil(state.items.length/pageSize)-1));
     const first=gridPage*pageSize;
@@ -148,13 +151,19 @@ export async function createPages(file,kind,host,previous,onchange,onerror,getAd
     state.items.slice(first,first+pageSize).forEach((item,localPosition)=>{
       const position=first+localPosition;
       const card=document.createElement('article');card.className='page-card';card.dataset.index=item.index;card.dataset.position=position;
-      card.draggable=true;card.ondragstart=event=>{dragPosition=position;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',String(position));};
+      card.draggable=!building;card.ondragstart=event=>{dragPosition=position;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',String(position));};
       card.ondragover=event=>{if(dragPosition!==null){event.preventDefault();event.dataTransfer.dropEffect='move';}};
       card.ondrop=event=>{if(dragPosition===null)return;event.preventDefault();event.stopPropagation();const from=dragPosition;dragPosition=null;if(from!==position)mutate(()=>{const [page]=state.items.splice(from,1);state.items.splice(position,0,page);});};card.ondragend=()=>{dragPosition=null;};
       const label=document.createElement('label');label.className='page-select';
       const check=document.createElement('input');check.type='checkbox';check.checked=item.selected;check.onchange=()=>{item.selected=check.checked;selectionChanged();};
       label.append(check,document.createTextNode('Стр. '+(item.index+1)+(item.angle?' · '+item.angle+'°':'')));
       const pic=makeButton('',()=>onOpen?void onOpen(item.index,position):void showPage(item),card,'Открыть страницу '+(item.index+1));pic.className='page-thumb';const img=document.createElement('img');img.alt='Предпросмотр страницы '+(item.index+1);img.style.transform='rotate('+item.angle+'deg)';pic.append(img);
+      if(building){
+        label.replaceChildren('Стр. '+(item.index+1));
+        card.prepend(label);
+        grid.append(card);observer.observe(card);
+        return;
+      }
       card.prepend(label);
       const actions=document.createElement('div');actions.className='page-actions';
       const more=document.createElement('details');more.className='page-more';const labelMore=document.createElement('summary');labelMore.textContent='Ещё';const extra=document.createElement('div');extra.className='page-extra';more.append(labelMore,extra);
